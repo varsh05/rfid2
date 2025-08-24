@@ -24,7 +24,12 @@ class _ScanTagScreenState extends State<ScanTagScreen> {
   @override
   void dispose() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<BleManager>(context, listen: false).stopInventory();
+      // Use a try-catch in case the manager is already disposed
+      try {
+        Provider.of<BleManager>(context, listen: false).stopInventory();
+      } catch (e) {
+        print("Could not stop inventory on dispose: $e");
+      }
     });
     super.dispose();
   }

@@ -54,6 +54,8 @@ class BleManager extends ChangeNotifier {
   StreamSubscription<List<ScanResult>>? _scanSubscription;
   StreamSubscription<BluetoothAdapterState>? _adapterStateSubscription;
   StreamSubscription<List<int>>? _notificationSubscription;
+  Timer? _keepAliveTimer; // Timer for the keep-alive ping
+
   BleStatus _status = BleStatus.disconnected;
   List<ScanResult> _scanResults = [];
   TagData? _lastTagRead;
@@ -73,15 +75,20 @@ class BleManager extends ChangeNotifier {
 
   void _onAdapterStateChanged(BluetoothAdapterState state) {
     if (state == BluetoothAdapterState.off) {
-      _status = BleStatus.disconnected;
-      _connectedDevice = null;
-      _writeCharacteristic = null;
-      _notifyCharacteristic = null;
-      _isInventoryRunning = false;
-      _notificationSubscription?.cancel();
-      _scanSubscription?.cancel();
-      notifyListeners();
+      _cleanupConnection();
     }
+  }
+
+  void _cleanupConnection() {
+    _keepAliveTimer?.cancel();
+    _status = BleStatus.disconnected;
+    _connectedDevice = null;
+    _writeCharacteristic = null;
+    _notifyCharacteristic = null;
+    _isInventoryRunning = false;
+    _notificationSubscription?.cancel();
+    _scanSubscription?.cancel();
+    notifyListeners();
   }
 
   Future<void> startScan() async {
@@ -116,10 +123,8 @@ class BleManager extends ChangeNotifier {
     device.connectionState.listen((state) {
       if (state == BluetoothConnectionState.disconnected) {
         if (_status != BleStatus.disconnected) {
-          _status = BleStatus.disconnected;
-          _connectedDevice = null;
-          _isInventoryRunning = false;
-          notifyListeners();
+          print("Device disconnected.");
+          _cleanupConnection();
         }
       }
     });
@@ -128,15 +133,13 @@ class BleManager extends ChangeNotifier {
       _connectedDevice = device;
       await _discoverServices();
     } catch (e) {
-      _status = BleStatus.disconnected;
-      notifyListeners();
+      print("Error connecting to device: $e");
+      _cleanupConnection();
     }
   }
 
   Future<void> disconnect() async {
-    if (_isInventoryRunning) {
-      await stopInventory();
-    }
+    _keepAliveTimer?.cancel();
     await _connectedDevice?.disconnect();
   }
 
@@ -157,6 +160,7 @@ class BleManager extends ChangeNotifier {
       }
       if (_writeCharacteristic != null && _notifyCharacteristic != null) {
         await _setupNotifications();
+        _startKeepAlive(); // Start the keep-alive timer
         _status = BleStatus.connected;
       } else {
         await disconnect();
@@ -182,21 +186,33 @@ class BleManager extends ChangeNotifier {
     });
   }
 
+  void _startKeepAlive() {
+    _keepAliveTimer?.cancel(); // Cancel any existing timer
+    _keepAliveTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      if (_status == BleStatus.connected &&
+          _writeCharacteristic != null &&
+          !_isInventoryRunning) {
+        print("Sending keep-alive ping...");
+        _writeCharacteristic!.write(
+          GET_BATTERY_LEVEL_COMMAND,
+          withoutResponse: false,
+        );
+      } else if (_status != BleStatus.connected) {
+        timer.cancel(); // Stop the timer if not connected
+      }
+    });
+  }
+
   Future<void> startInventory() async {
     if (_status != BleStatus.connected ||
         _writeCharacteristic == null ||
         _isInventoryRunning)
       return;
-    try {
-      await _writeCharacteristic!.write(
-        START_INVENTORY_COMMAND,
-        withoutResponse: false,
-      );
-      _isInventoryRunning = true;
-      print("Start Inventory command sent successfully.");
-    } catch (e) {
-      print("Error sending Start Inventory command: $e");
-    }
+    await _writeCharacteristic!.write(
+      START_INVENTORY_COMMAND,
+      withoutResponse: false,
+    );
+    _isInventoryRunning = true;
     notifyListeners();
   }
 
@@ -205,16 +221,11 @@ class BleManager extends ChangeNotifier {
         _writeCharacteristic == null ||
         !_isInventoryRunning)
       return;
-    try {
-      await _writeCharacteristic!.write(
-        STOP_INVENTORY_COMMAND,
-        withoutResponse: false,
-      );
-      _isInventoryRunning = false;
-      print("Stop Inventory command sent successfully.");
-    } catch (e) {
-      print("Error sending Stop Inventory command: $e");
-    }
+    await _writeCharacteristic!.write(
+      STOP_INVENTORY_COMMAND,
+      withoutResponse: false,
+    );
+    _isInventoryRunning = false;
     notifyListeners();
   }
 
@@ -225,11 +236,10 @@ class BleManager extends ChangeNotifier {
 
   @override
   void dispose() {
+    _keepAliveTimer?.cancel();
     stopScan();
     disconnect();
-    _scanSubscription?.cancel();
     _adapterStateSubscription?.cancel();
-    _notificationSubscription?.cancel();
     super.dispose();
   }
 }

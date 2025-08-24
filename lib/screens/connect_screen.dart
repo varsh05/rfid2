@@ -117,12 +117,17 @@ class _ConnectScreenState extends State<ConnectScreen> {
           const SizedBox(height: 16),
           Text('Connected to', style: Theme.of(context).textTheme.titleLarge),
           Text(
-            bleManager.connectedDevice!.platformName,
+            bleManager.connectedDevice?.platformName ?? 'Unknown Device',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 24),
+          // --- THIS IS THE NEW DISCONNECT BUTTON ---
           ElevatedButton(
             onPressed: () => bleManager.disconnect(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red, // Make it stand out
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Disconnect'),
           ),
         ],
@@ -153,10 +158,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: ListTile(
                   leading: const Icon(Icons.bluetooth),
-                  title: Text(result.device.platformName),
+                  title: Text(
+                    result.device.platformName.isNotEmpty
+                        ? result.device.platformName
+                        : 'Unknown Device',
+                  ),
                   subtitle: Text(result.device.remoteId.toString()),
                   trailing: Text('${result.rssi} dBm'),
-                  onTap: () => bleManager.connect(result.device),
+                  onTap: bleManager.status == BleStatus.connecting
+                      ? null
+                      : () => bleManager.connect(result.device),
                 ),
               );
             },

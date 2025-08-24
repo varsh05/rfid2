@@ -1,19 +1,17 @@
+// In ble_constants.dart
+
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
-// --- Device-Specific Bluetooth UUIDs (Corrected from Diagnostic Log) ---
-final Guid SERVICE_UUID = Guid("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+// --- CORRECT Device-Specific Bluetooth UUIDs ---
+final Guid SERVICE_UUID = Guid("0000ffe0-0000-1000-8000-00805f9b34fb");
 final Guid WRITE_CHARACTERISTIC_UUID = Guid(
-  "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+  "0000ffe2-0000-1000-8000-00805f9b34fb",
 );
 final Guid NOTIFY_CHARACTERISTIC_UUID = Guid(
-  "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+  "0000ffe1-0000-1000-8000-00805f9b34fb",
 );
 
-// --- RFID Reader Commands (Corrected from Vendor's Demo App) ---
-
-/// Command to start a continuous inventory scan.
-/// This is the primary command to begin reading tags and activate the "work" LED.
-/// Command: BB 00 22 00 00 22 7E
+// --- RFID Reader Commands ---
 const List<int> START_INVENTORY_COMMAND = [
   0xBB,
   0x00,
@@ -23,9 +21,6 @@ const List<int> START_INVENTORY_COMMAND = [
   0x22,
   0x7E,
 ];
-
-/// Command to stop the continuous inventory scan.
-/// Command: BB 00 23 00 00 23 7E
 const List<int> STOP_INVENTORY_COMMAND = [
   0xBB,
   0x00,
